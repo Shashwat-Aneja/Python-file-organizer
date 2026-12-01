@@ -368,7 +368,10 @@ def main(argv=None):
     parser.add_argument("--one-file-system", action="store_true", help="Prune recursive directories whose device differs from the target root")
     parser.add_argument("--ignore-pattern-case", action="store_true", help="Match include/exclude relative path patterns case-insensitively")
     parser.add_argument("--newer-than-days", type=float, help="Select files modified within this many days; combines with --older-than-days")
+    parser.add_argument("--max-files", type=int, help="Reject selected batches larger than this file count before any move")
     args = parser.parse_args(argv)
+    if args.max_files is not None and args.max_files < 0:
+        parser.error("--max-files must be non-negative")
     if args.one_file_system and not args.recursive:
         parser.error("--one-file-system requires --recursive")
     if args.max_depth is not None and (not args.recursive or args.max_depth < 0):
@@ -442,6 +445,10 @@ def main(argv=None):
             if not groups[category]:
                 del groups[category]
 
+    selected_count = sum(len(paths) for paths in groups.values())
+    if args.max_files is not None and selected_count > args.max_files:
+        print(f"Error: selected batch contains {selected_count} files, exceeding limit {args.max_files}.", file=sys.stderr)
+        return 1
     if args.max_total_bytes is not None:
         try:
             batch_bytes = sum(path.stat().st_size for paths in groups.values() for path in paths)
