@@ -103,3 +103,5 @@ On systems with O_NONBLOCK, source opens are nonblocking before descriptor-based
 `--ignore-pattern-case` uses Unicode-aware case-insensitive matching for include/exclude relative POSIX path patterns, preserving glob character classes and single-character wildcards. Exclusions retain priority. Defaults remain case-sensitive on every platform; folder pruning and categorization rules are unchanged.
 
 `--newer-than-days N` selects files modified within an inclusive age window. Combine with `--older-than-days` to select a bounded interval using one captured clock time. Durations must be finite/non-negative and ordered; discovery previews are still rechecked by the existing safe move path.
+
+`--max-files N` rejects a selected batch exceeding N files before any move or report replacement, including dry runs. The count follows category/path filters and excludes the audit report. Zero allows only empty batches; this bounds actions, not discovery memory.
