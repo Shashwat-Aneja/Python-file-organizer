@@ -105,3 +105,5 @@ On systems with O_NONBLOCK, source opens are nonblocking before descriptor-based
 `--newer-than-days N` selects files modified within an inclusive age window. Combine with `--older-than-days` to select a bounded interval using one captured clock time. Durations must be finite/non-negative and ordered; discovery previews are still rechecked by the existing safe move path.
 
 `--max-files N` rejects a selected batch exceeding N files before any move or report replacement, including dry runs. The count follows category/path filters and excludes the audit report. Zero allows only empty batches; this bounds actions, not discovery memory.
+
+Collision renaming now trims only the filename stem when adding `(N)` would exceed the destination filesystem component limit. POSIX limits are measured in filesystem-encoded bytes; Windows limits use UTF-16 code units. Trimming preserves complete characters and the extension. Ordinary names are unchanged; if the extension/counter alone cannot fit, inputs are preserved with a controlled error. Dry-run and actual moves choose the same bounded names.

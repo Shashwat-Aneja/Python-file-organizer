@@ -96,6 +96,33 @@ def _move_no_replace(src, dest):
                 pass
 
 
+_WINDOWS_FILENAMES = os.name == "nt"
+
+
+def _filename_units(name):
+    if _WINDOWS_FILENAMES:
+        return len(name.encode("utf-16-le", errors="surrogatepass")) // 2
+    return len(os.fsencode(name))
+
+
+def collision_name(src, dest_dir, index):
+    ancestor = dest_dir
+    while not ancestor.exists() and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    try:
+        limit = 255 if _WINDOWS_FILENAMES else os.pathconf(ancestor, "PC_NAME_MAX")
+        if limit <= 0:
+            limit = 255
+    except (AttributeError, OSError, ValueError):
+        limit = 255
+    stem, suffix = src.stem, f"({index}){src.suffix}"
+    while stem and _filename_units(stem + suffix) > limit:
+        stem = stem[:-1]
+    if not stem:
+        raise ValueError("Collision suffix and extension exceed the destination filename limit.")
+    return dest_dir / (stem + suffix)
+
+
 def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=None, include_sizes=False):
     if not src.is_file() and not src.is_symlink():
         raise ValueError("Source must be a regular file.")
@@ -114,7 +141,7 @@ def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=No
         ext = src.suffix
         i = 1
         while True:
-            candidate = dest_dir / f"{base}({i}){ext}"
+            candidate = collision_name(src, dest_dir, i)
             if (not candidate.exists() and not candidate.is_symlink()
                     and (reserved_destinations is None or candidate not in reserved_destinations)):
                 dest = candidate
@@ -137,7 +164,7 @@ def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=No
                 base, ext = src.stem, src.suffix
                 i = 1
                 while True:
-                    dest = dest_dir / f"{base}({i}){ext}"
+                    dest = collision_name(src, dest_dir, i)
                     if (not dest.exists() and not dest.is_symlink()
                             and (reserved_destinations is None or dest not in reserved_destinations)):
                         break
