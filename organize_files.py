@@ -123,7 +123,16 @@ def collision_name(src, dest_dir, index):
     return dest_dir / (stem + suffix)
 
 
-def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=None, include_sizes=False):
+def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=None, include_sizes=False, max_collisions=None):
+    if max_collisions is not None and (isinstance(max_collisions, bool) or not isinstance(max_collisions, int) or not 0 <= max_collisions <= 100000):
+        raise ValueError("max_collisions must be an integer from 0 to 100000.")
+    collision_index = 0
+    def next_collision():
+        nonlocal collision_index
+        if max_collisions is not None and collision_index >= max_collisions:
+            raise ValueError("Collision candidate budget exhausted; source preserved.")
+        collision_index += 1
+        return collision_name(src, dest_dir, collision_index)
     if not src.is_file() and not src.is_symlink():
         raise ValueError("Source must be a regular file.")
     if src.is_symlink():
@@ -139,14 +148,12 @@ def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=No
     if dest.exists() or dest.is_symlink() or (reserved_destinations is not None and dest in reserved_destinations):
         base = src.stem
         ext = src.suffix
-        i = 1
         while True:
-            candidate = collision_name(src, dest_dir, i)
+            candidate = next_collision()
             if (not candidate.exists() and not candidate.is_symlink()
                     and (reserved_destinations is None or candidate not in reserved_destinations)):
                 dest = candidate
                 break
-            i += 1
     size_bytes = src.stat().st_size if dry_run and include_sizes else None
     if dry_run:
         if reserved_destinations is not None:
@@ -160,15 +167,12 @@ def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=No
                 size_bytes = _move_no_replace(src, dest)
                 break
             except FileExistsError:
-                # A concurrent writer won the name after the initial scan.
-                base, ext = src.stem, src.suffix
-                i = 1
+                # Keep one candidate counter across concurrent writer retries.
                 while True:
-                    dest = collision_name(src, dest_dir, i)
+                    dest = next_collision()
                     if (not dest.exists() and not dest.is_symlink()
                             and (reserved_destinations is None or dest not in reserved_destinations)):
                         break
-                    i += 1
         print(f"Move: {src} -> {dest}")
         status = "moved"
     action = {"source": str(src), "destination": str(dest), "status": status}
@@ -396,7 +400,10 @@ def main(argv=None):
     parser.add_argument("--ignore-pattern-case", action="store_true", help="Match include/exclude relative path patterns case-insensitively")
     parser.add_argument("--newer-than-days", type=float, help="Select files modified within this many days; combines with --older-than-days")
     parser.add_argument("--max-files", type=int, help="Reject selected batches larger than this file count before any move")
+    parser.add_argument("--max-collisions", type=int, help="Bound alternative filename candidates per file (0..100000)")
     args = parser.parse_args(argv)
+    if args.max_collisions is not None and not 0 <= args.max_collisions <= 100000:
+        parser.error("--max-collisions must be from 0 to 100000")
     if args.max_files is not None and args.max_files < 0:
         parser.error("--max-files must be non-negative")
     if args.one_file_system and not args.recursive:
@@ -509,6 +516,7 @@ def main(argv=None):
                 actions.append(safe_move(
                     file_path, folder, dry_run=args.dry_run,
                     reserved_destinations=reserved_destinations,
+                    **({"max_collisions": args.max_collisions} if args.max_collisions is not None else {}),
                     **({"include_sizes": True} if args.include_sizes else {}),
                 ))
             except (OSError, ValueError) as exc:
