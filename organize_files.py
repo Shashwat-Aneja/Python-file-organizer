@@ -124,6 +124,9 @@ def collision_name(src, dest_dir, index):
 
 
 def safe_move(src: Path, dest_dir: Path, dry_run=False, reserved_destinations=None, include_sizes=False, max_collisions=None):
+    for name, value in (("dry_run", dry_run), ("include_sizes", include_sizes)):
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be a boolean.")
     if max_collisions is not None and (isinstance(max_collisions, bool) or not isinstance(max_collisions, int) or not 0 <= max_collisions <= 100000):
         raise ValueError("max_collisions must be an integer from 0 to 100000.")
     collision_index = 0
@@ -225,6 +228,9 @@ def scan_and_group(
     max_age_seconds=None,
 ):
     """Group files by category, optionally discovering files below the target."""
+    for name, value in (("include_hidden", include_hidden), ("recursive", recursive)):
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be a boolean.")
     if not isinstance(ignore_pattern_case, bool):
         raise ValueError("ignore_pattern_case must be a boolean.")
     if include_patterns is not None and (not isinstance(include_patterns, (list, tuple)) or any(not isinstance(pattern, str) or not pattern.strip() for pattern in include_patterns)):
