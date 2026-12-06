@@ -241,6 +241,11 @@ def scan_and_group(
         raise ValueError("max_depth requires recursive discovery and a non-negative integer.")
     if not isinstance(one_file_system, bool) or (one_file_system and not recursive):
         raise ValueError("one_file_system requires recursive discovery and a boolean.")
+    for name, values in (("exclude_extensions", exclude_extensions), ("exclude_directories", exclude_directories)):
+        if values is not None and (not isinstance(values, (list, tuple, set)) or any(not isinstance(value, str) or not value.strip() or "\x00" in value or "/" in value or "\\" in value for value in values)):
+            raise ValueError(f"{name} must be a collection of non-empty literal names without path separators.")
+    if exclude_directories is not None and any(value in (".", "..") for value in exclude_directories):
+        raise ValueError("exclude_directories must contain literal child-directory names.")
     flags = re.IGNORECASE if ignore_pattern_case else 0
     include_globs = [re.compile(translate(pattern), flags) for pattern in include_patterns or []]
     exclude_globs = [re.compile(translate(pattern), flags) for pattern in exclude_patterns or []]
